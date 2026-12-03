@@ -1,18 +1,22 @@
 'use client'
 
-import { LayoutDashboard, ShieldCheck, UserRound } from 'lucide-react'
+import { CalendarPlus, LayoutDashboard, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 
-const links = [
+const baseLinks = [
   { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+  { href: '/book', label: 'Book', icon: CalendarPlus },
   { href: '/account/profile', label: 'Profile', icon: UserRound },
   { href: '/account/security', label: 'Security', icon: ShieldCheck },
 ]
 
-export function AccountNav({ className }: { className?: string }) {
+const adminLink = { href: '/admin', label: 'Admin', icon: SlidersHorizontal }
+
+export function AccountNav({ className, isAdmin = false }: { className?: string; isAdmin?: boolean }) {
   const pathname = usePathname()
+  const links = isAdmin ? [...baseLinks, adminLink] : baseLinks
 
   return (
     <nav aria-label="Account" className={className}>

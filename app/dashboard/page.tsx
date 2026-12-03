@@ -1,7 +1,9 @@
 import { ArrowUpRight, ShieldCheck, UserRound } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { MyBookings } from '@/components/booking/my-bookings'
 import { getAccount } from '@/lib/account/session'
+import { BOOKING_COLUMNS, type BookingRow, expireStalePendingBookings, getBookingSettings } from '@/lib/booking/data'
 
 export const metadata: Metadata = {
   title: 'Dashboard | DRVN Results',
@@ -24,8 +26,15 @@ const shortcuts = [
 ]
 
 export default async function DashboardPage() {
-  const { profile } = await getAccount()
+  const { supabase, user, profile } = await getAccount()
   const firstName = profile.full_name?.split(' ')[0]
+
+  await expireStalePendingBookings()
+  const [{ data, error }, settings] = await Promise.all([
+    supabase.from('bookings').select(BOOKING_COLUMNS).eq('user_id', user.id).order('starts_at', { ascending: true }),
+    getBookingSettings(),
+  ])
+  if (error) console.error('[dashboard] Could not load bookings:', error.message)
 
   return (
     <>
@@ -35,9 +44,16 @@ export default async function DashboardPage() {
           {firstName ? `Welcome, ${firstName}.` : 'Welcome.'}
         </h1>
         <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
-          Booking and tracking sessions will appear here soon. In the meantime, keep your details up to date.
+          Book a call, follow the status of your requests and keep your details up to date.
         </p>
       </div>
+
+      <MyBookings
+        bookings={(data ?? []) as unknown as BookingRow[]}
+        timeZone={profile.timezone || settings.business_timezone}
+        cancellationCutoffHours={settings.client_cancellation_cutoff_hours}
+        now={Date.now()}
+      />
 
       <ul className="flex flex-col gap-4 sm:flex-row">
         {shortcuts.map(({ href, icon: Icon, title, text }) => (

@@ -27,7 +27,7 @@ export async function AccountShell({ children }: { children: ReactNode }) {
             />
           </Link>
 
-          <AccountNav className="hidden md:block" />
+          <AccountNav className="hidden md:block" isAdmin={profile.role === 'admin'} />
 
           <div className="ml-auto flex items-center gap-3">
             <div className="hidden min-w-0 flex-col items-end sm:flex">
@@ -49,7 +49,10 @@ export async function AccountShell({ children }: { children: ReactNode }) {
           </div>
         </div>
 
-        <AccountNav className="overflow-x-auto border-t border-border px-4 py-2 md:hidden" />
+        <AccountNav
+          className="overflow-x-auto border-t border-border px-4 py-2 md:hidden"
+          isAdmin={profile.role === 'admin'}
+        />
       </header>
 
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-5 py-10 sm:px-8 sm:py-14">
