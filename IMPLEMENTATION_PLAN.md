@@ -25,6 +25,10 @@ This plan adds accounts, roles, bookable sessions, an approval-based booking flo
 | Guest requests | **Allowed without an account.** Guests give their details, confirm their email, and the request is saved as both a pending booking and a lead (section 2.4) |
 | Booking rule defaults | 24h minimum notice · 60-day booking window · 30-minute slot interval · pending requests expire after 72h · clients can cancel up to 24h before. All editable in `/admin/settings` |
 | Calendar attendees | Clients (and guests) are **added as attendees** on the Google Calendar event, so they also get Google's invite |
+| First admins | **`nate@drvnresults.com`** and **`dawson@drvnresults.com`** |
+| Calendar account | **`nate@drvnresults.com`** holds the session events and creates the Meet links |
+| Legal pages | **Placeholder** privacy policy and terms drafted by us, clearly marked for legal review before launch |
+| Sending domain | **Not decided yet** — needed before Phase 7 (see 12.2) |
 
 ## 1. Current state (what we're building on)
 
@@ -114,7 +118,7 @@ Slugs are lowercase, hyphenated. Bookings use a short human reference (e.g. `DRV
 | `/book/request-sent` | **New.** "Check your email to confirm your request" (guests) or "Request sent — we'll confirm shortly" (accounts) | |
 | `/book/verify/[token]` | **New.** Confirms a guest's email and moves the request to pending | Token is single-use and expires after 1 hour |
 | `/bookings/manage/[token]` | **New.** Guest view of one booking with a cancel action | Token from the guest's emails; no account required |
-| `/privacy`, `/terms` | **Suggested.** Required now that we store personal data, login IPs and calendar data | Static content you provide |
+| `/privacy`, `/terms` | **Suggested.** Required now that we store personal data, login IPs and calendar data | Static placeholder text we draft, marked "pending legal review" until replaced |
 
 ### 3.2 Authentication
 
@@ -518,7 +522,7 @@ Each phase becomes its own GitHub issue (linked to #6) and its own PR, and ends 
 - Connect Supabase; create enums, `profiles`, `app_settings`, `login_events`, `audit_log`, `is_admin()`, sign-up trigger, column grants, RLS.
 - Build `/signup`, `/signup/check-email`, `/login`, `/logout`, `/forgot-password`, `/reset-password`, `/auth/callback`, `/auth/error`, `/account/profile`, `/account/security`.
 - `proxy.ts` session refresh and route protection; banned check.
-- Bootstrap the first admin accounts from your list of admin emails (each person signs up normally first, then is promoted once by SQL). From then on, admins promote each other in the app.
+- Bootstrap the first admins, `nate@drvnresults.com` and `dawson@drvnresults.com`: each signs up normally and **confirms their email**, then is promoted once by SQL (only confirmed accounts are promoted, so nobody can claim admin by registering an address they don't own). The promotion is recorded in `audit_log`. From then on, admins promote each other in the app.
 - **Done when:** a new account can sign up, confirm, log in, edit their profile, and log out; sign-ins and failures appear in `login_events`; a non-admin is blocked from `/admin` both by redirect and by RLS.
 
 ### Phase 3 — Lead capture
@@ -548,14 +552,15 @@ Each phase becomes its own GitHub issue (linked to #6) and its own PR, and ends 
 - **Done when:** a banned user is signed out and cannot sign in; a rejected user can sign in but can't book; every action is in the audit log.
 
 ### Phase 7 — Email notifications & guest requests
-- Connect Resend; verify sending domain; route Supabase auth emails through Resend SMTP.
+- Connect Resend; verify the sending domain (still to be chosen, see 12.2); route Supabase auth emails through Resend SMTP.
+- Publish the placeholder `/privacy` page (and `/terms`) before guest requests go live, since guests submit personal details here.
 - React Email templates for section 5.1; `notification_log`; 24h reminder cron; `/account/notifications`.
 - Guest requests (section 2.4): guest fields and tokens on `bookings`, `request_guest_booking`, `verify_guest_booking`, `cancel_guest_booking`, `link_guest_records`; guest form on `/book/[sessionSlug]/confirm`; `/book/request-sent`, `/book/verify/[token]`, `/bookings/manage/[token]`; rate limits and honeypot.
 - **Done when:** each trigger sends the right email to the right person, failures are logged, and reminders respect preferences; a guest can request, confirm by email, get approved, cancel from the manage link, and later sign up with the same email to see the booking as a client; an unconfirmed guest request never blocks a slot.
 - DeepSec review before merging (public, unauthenticated write path).
 
 ### Phase 8 — Google Calendar + Meet
-- Connect the admin Google account through Vercel Connect; choose the calendar in `/admin/settings`.
+- Connect `nate@drvnresults.com` through Vercel Connect; choose which of its calendars to use in `/admin/settings`.
 - Create the event with a Meet link on approval; update on reschedule; delete on cancel/ban; `calendar_sync_log` with retry.
 - Subtract Google busy times from availability.
 - **Done when:** approving a booking creates a calendar event with a Meet link that appears in the confirmation email and the client's booking page.
@@ -565,7 +570,7 @@ Each phase becomes its own GitHub issue (linked to #6) and its own PR, and ends 
 - **Done when:** report numbers match direct SQL counts for a test dataset.
 
 ### Phase 10 — Hardening & launch
-- Enforce CSP, add rate limits if needed, `/privacy` and `/terms`, accessibility pass, QA recordings of the main flows, DeepSec review of the full project, production smoke test.
+- Enforce CSP, add rate limits if needed, replace the placeholder `/privacy` and `/terms` with reviewed text, accessibility pass, QA recordings of the main flows, DeepSec review of the full project, production smoke test.
 
 ---
 
@@ -592,12 +597,12 @@ Each phase becomes its own GitHub issue (linked to #6) and its own PR, and ends 
 | 6 | Guest booking | Allowed; guest details are collected and saved as a lead (section 2.4) |
 | 8b | Clients as calendar attendees | Yes (section 5) |
 | 9 | Invoice tracking | Status only — `not_applicable / to_invoice / invoiced / paid` |
+| 5b | First admin emails | `nate@drvnresults.com`, `dawson@drvnresults.com` (Phase 2) |
+| 8a | Calendar account | `nate@drvnresults.com` (Phase 8) |
+| 10 | Legal pages | Draft placeholders, marked for legal review. Published in Phase 7, replaced with reviewed text in Phase 10 |
 
-### 12.2 Still open (not blocking Phase 1)
+### 12.2 Still open (not blocking Phases 1–6)
 
 | # | Question | Needed by |
 | --- | --- | --- |
-| 5b | **Admin emails:** which email addresses should be the first admins? | Phase 2 |
-| 7 | **Sending domain** for email (e.g. `mail.drvnresults.com`). You'll need DNS access to verify it | Phase 7 |
-| 8a | **Google account** whose calendar holds the sessions | Phase 8 |
-| 10 | **Legal pages:** do you have privacy policy and terms text, or should we draft placeholders for your lawyer to review? | Phase 10 (privacy policy should be in place before guest requests go live in Phase 7) |
+| 7 | **Sending domain** for email (e.g. `mail.drvnresults.com`). You'll need DNS access to verify it | Start of Phase 7 |
