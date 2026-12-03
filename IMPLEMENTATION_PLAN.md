@@ -14,10 +14,17 @@ This plan adds accounts, roles, bookable sessions, an approval-based booking flo
 | What a "session" is | A **bookable session type** (e.g. "Strategy Call — 45 min") that admins create and clients book |
 | Booking confirmation | **Admin approves first.** A booking starts as `pending`; approval confirms it |
 | Becoming a client | A `user` becomes a `client` when **their first booking is approved** |
-| Payments | **Not handled online.** Clients receive an invoice outside the app. The app only tracks an informational invoice status |
+| Payments | **Not handled online.** Clients receive an invoice outside the app. The app only tracks an informational invoice **status** per booking (no amounts or invoice numbers) |
 | V1 extras | Email notifications, landing-form lead capture, Google Calendar + Meet links |
 | UI rules | Dedicated pages with slugs for anything user-specific; modals only for confirmations and small field edits; toasts at the **top left** |
 | Component library | shadcn/ui (project is already initialised with the `base-nova` style, Base UI primitives, lucide icons) |
+| Font | **Geist** loaded site-wide via `next/font` (Geist Mono for references and tags) |
+| Business timezone | **`America/Chicago`** — availability rules and exceptions are entered in this timezone |
+| Admins | **Several full admins**, all with the same permissions. No limited "staff" role in V1 |
+| Rejected accounts | **Can sign in, can't book** |
+| Guest requests | **Allowed without an account.** Guests give their details, confirm their email, and the request is saved as both a pending booking and a lead (section 2.4) |
+| Booking rule defaults | 24h minimum notice · 60-day booking window · 30-minute slot interval · pending requests expire after 72h · clients can cancel up to 24h before. All editable in `/admin/settings` |
+| Calendar attendees | Clients (and guests) are **added as attendees** on the Google Calendar event, so they also get Google's invite |
 
 ## 1. Current state (what we're building on)
 
@@ -38,7 +45,7 @@ This plan adds accounts, roles, bookable sessions, an approval-based booking flo
 | --- | --- | --- |
 | `user` | Signing up | Edit profile, request bookings, manage own pending bookings |
 | `client` | First booking **approved** by an admin (automatic), or set manually by an admin | Everything a user can, plus the client dashboard (upcoming sessions, history, Meet links, invoice status) |
-| `admin` | Granted only by another admin. The first admin is bootstrapped once by SQL | Full admin area |
+| `admin` | Granted only by another admin. The first admins are bootstrapped once by SQL from a list of emails you provide | Full admin area. All admins have identical permissions and all receive admin notifications by default |
 
 Rules:
 - Promotion `user → client` happens inside the same database transaction that approves the booking, and writes a `role_change` audit entry.
@@ -65,7 +72,29 @@ sign up ──► user (active)
               │
               ├─ admin rejects account ──► status: rejected (can't book)
               └─ admin bans account    ──► status: banned (can't sign in)
+
+guest (no account) ──► fills details + picks slot ──► booking: unverified + lead created
+                         │ clicks email link within 1h ──► booking: pending (slot now held)
+                         │ admin approves ──► booking: confirmed (guest invited to create an account)
+                         └─ signs up later with the same, confirmed email ──► booking + lead linked, becomes client
 ```
+
+### 2.4 Guest requests (no account)
+
+Guests can request a session from `/book/[sessionSlug]/confirm` without signing up. The goal is low friction without letting anonymous traffic block the calendar.
+
+1. **Details collected:** full name, email, company, phone (optional), website (optional), what they want to discuss, how they heard about us, plus consent to be contacted. Same fields as the landing `#apply` form where they overlap, so the record is useful as a lead.
+2. **On submit:** a server action validates the input (Zod, honeypot, time-to-submit check, rate limit per IP and per email) and calls `request_guest_booking`, which:
+   - creates or updates a **lead** for that email (`source = guest_booking`, status `new`);
+   - creates a booking with status **`unverified`**, linked to the lead, with no user account. **An unverified booking does not hold the slot** — someone else can still book it;
+   - emails a one-time confirmation link ("Confirm your session request").
+3. **Email confirmed:** the link moves the booking to `pending`. The slot is re-checked at that moment; if it's gone, the guest is shown other times. Unconfirmed requests are deleted after 1 hour by the cron (the lead stays).
+4. **Approval:** identical to account bookings. The confirmation email includes the Meet link, the calendar invite, a link to manage the booking, and an invitation to create an account with the same email.
+5. **Managing without an account:** each guest booking has a long random manage token (only its hash is stored). `/bookings/manage/[token]` shows the booking and lets the guest cancel within the cut-off. Rescheduling requires an account.
+6. **Linking:** when someone **confirms** an account email that matches a guest booking or lead, a trigger links them to the new profile. If any linked booking is already confirmed, the user is promoted to `client`. Matching happens only after email confirmation, so nobody can claim another person's bookings by signing up with their address.
+7. **Blocked emails:** if the email belongs to a rejected or banned account, the request is refused with a generic "We couldn't take this request — please contact us" message and nothing is saved.
+
+Guest requests appear in `/admin/bookings` with a **Guest** badge and in `/admin/leads` with the requested session attached.
 
 ---
 
@@ -80,8 +109,11 @@ Slugs are lowercase, hyphenated. Bookings use a short human reference (e.g. `DRV
 | `/` | Landing page (existing) | `#apply` form starts saving leads (Phase 3). "Book Strategy Call" buttons point to `/book` |
 | `/services`, `/process` | Existing | No change except shared header/footer |
 | `/book` | **New.** List of active session types | Public; anyone can browse |
-| `/book/[sessionSlug]` | **New.** Pick a date and time slot | Public to view; sign-in required to submit (redirects back after login) |
-| `/book/[sessionSlug]/confirm` | **New.** Review details, add a note, submit request | Signed-in only. Slot is re-validated on submit |
+| `/book/[sessionSlug]` | **New.** Pick a date and time slot | Public |
+| `/book/[sessionSlug]/confirm` | **New.** Review details, add a note, submit request | Signed in: details prefilled from the profile. Signed out: choose "Log in" or "Continue as guest" (guest form, section 2.4). Slot is re-validated on submit |
+| `/book/request-sent` | **New.** "Check your email to confirm your request" (guests) or "Request sent — we'll confirm shortly" (accounts) | |
+| `/book/verify/[token]` | **New.** Confirms a guest's email and moves the request to pending | Token is single-use and expires after 1 hour |
+| `/bookings/manage/[token]` | **New.** Guest view of one booking with a cancel action | Token from the guest's emails; no account required |
 | `/privacy`, `/terms` | **Suggested.** Required now that we store personal data, login IPs and calendar data | Static content you provide |
 
 ### 3.2 Authentication
@@ -140,7 +172,7 @@ One dashboard for both roles; what you see depends on role. This keeps a user wi
 ### 3.6 Route protection
 
 - `proxy.ts` (Next.js 16) refreshes the Supabase session on every request and redirects:
-  - signed-out visitors on `/dashboard`, `/account`, `/admin`, `/book/*/confirm` → `/login?next=…`
+  - signed-out visitors on `/dashboard`, `/account`, `/admin` → `/login?next=…` (`/book/*` stays public for guest requests)
   - banned accounts → signed out → `/login` with a generic notice
   - non-admins on `/admin/*` → `/dashboard` (a 404 is also acceptable; avoids revealing the area)
 - Every admin page and server action re-checks the role on the server. The proxy redirect is a convenience, not the security boundary; RLS is.
@@ -156,11 +188,12 @@ All tables live in the `public` schema with **RLS enabled**. Times are stored as
 ```
 app_role:          user | client | admin
 account_status:    active | rejected | banned
-booking_status:    pending | confirmed | rejected | cancelled | completed | no_show
+booking_status:    unverified | pending | confirmed | rejected | cancelled | completed | no_show
 cancelled_by:      client | admin | system
 location_type:     google_meet | phone | in_person
 invoice_status:    not_applicable | to_invoice | invoiced | paid
 lead_status:       new | contacted | qualified | converted | archived
+lead_source:       landing_apply | guest_booking
 exception_kind:    blocked | extra_hours
 login_event_type:  sign_in | sign_in_failed | sign_out | password_reset_requested | password_changed | email_changed
 ```
@@ -218,7 +251,11 @@ Users can only update their own profile, and only the user-editable columns (enf
 | Column | Notes |
 | --- | --- |
 | `id`, `reference` (unique, e.g. `DRV-7K3Q9`) | |
-| `user_id` → profiles, `session_type_id` → session_types | |
+| `user_id` → profiles | **nullable** — empty for guest requests until the guest creates an account |
+| `lead_id` → leads | set for guest requests (and when an account booking matches a lead) |
+| `guest_name`, `guest_email`, `guest_phone` | guest contact details; a check constraint requires either `user_id` or `guest_email` |
+| `guest_manage_token_hash`, `verify_token_hash`, `verify_expires_at` | hashes only; raw tokens exist only in emails |
+| `session_type_id` → session_types | |
 | `starts_at`, `ends_at` | `ends_at` = start + duration |
 | `blocked_range` | generated `tstzrange` including buffers, used for the overlap guard |
 | `status` | booking_status |
@@ -226,18 +263,18 @@ Users can only update their own profile, and only the user-editable columns (enf
 | `rejection_reason`, `cancellation_reason`, `cancelled_by` | |
 | `timezone_at_booking` | the client's timezone when they booked |
 | `google_event_id`, `meet_url` | set after approval |
-| `invoice_status`, `invoice_reference` | informational only (no payments online) |
+| `invoice_status` | informational only (no payments online, no amounts or numbers) |
 | `approved_by`, `approved_at` | |
 | `rescheduled_from_id` | links to the original booking when rescheduled |
 | `created_at`, `updated_at` | |
 
-Double-booking guard: a Postgres **exclusion constraint** (`btree_gist`) rejects any two bookings whose `blocked_range` overlaps while their status is `pending` or `confirmed`. A pending request therefore holds its slot until it is approved, rejected, or expires.
+Double-booking guard: a Postgres **exclusion constraint** (`btree_gist`) rejects any two bookings whose `blocked_range` overlaps while their status is `pending` or `confirmed`. A pending request therefore holds its slot until it is approved, rejected, or expires. `unverified` guest requests are excluded, so they never block anyone.
 
 **`leads`** — landing-page form submissions.
-`id`, `full_name`, `company`, `email`, `website`, `industry`, `monthly_budget`, `business_stage`, `message`, `status` (lead_status), `profile_id` (nullable, linked when the same email signs up), `source` (`landing_apply`), `utm` jsonb, `ip_hash`, `created_at`.
+`id`, `full_name`, `company`, `email`, `phone`, `website`, `industry`, `monthly_budget`, `business_stage`, `message`, `heard_about_us`, `status` (lead_status), `profile_id` (nullable, linked when the same email is confirmed on an account), `source` (lead_source), `utm` jsonb, `ip_hash`, `consent_at`, `created_at`, `updated_at`. One lead per email: repeat submissions update the lead and are recorded in `audit_log`.
 
 **`app_settings`** — a single row.
-Business name, business timezone, default buffers, default minimum notice (e.g. 24h), default booking window (e.g. 60 days), slot interval (e.g. 15/30 min), pending-request expiry (e.g. 72h), client cancellation cut-off (e.g. 24h), admin notification emails, email sender name/reply-to, Google calendar ID.
+Business name, business timezone (`America/Chicago`), default buffers (0), minimum notice (24h), booking window (60 days), slot interval (30 min), pending-request expiry (72h), unverified guest request expiry (1h), client cancellation cut-off (24h), extra admin notification emails (all admins are included automatically), email sender name/reply-to, Google calendar ID.
 
 **`admin_notes`** — private notes, never visible to users.
 `id`, `entity_type` (`profile` / `booking` / `lead`), `entity_id`, `author_id`, `body`, `created_at`. Kept in its own table so internal notes can't leak through a client's access to their own booking row.
@@ -266,7 +303,7 @@ A `security definer` helper `public.is_admin()` (with `search_path = ''`) checks
 | `profiles` | Read and update own row (editable columns only) | Read/update all | None |
 | `session_types` | Read active | Full | Read active |
 | `availability_rules` / `exceptions` | None directly — slots come from a server function that returns only free times | Full | None |
-| `bookings` | Read own. Create/cancel/reschedule **only through database functions** that enforce the rules | Full | None |
+| `bookings` | Read own. Create/cancel/reschedule **only through database functions** that enforce the rules | Full | None directly. Guest requests, verification and token-based cancel go through server actions that call database functions; nothing is readable without a valid token |
 | `booking_events` | Read events for own bookings (reasons marked internal are hidden) | Read all | None |
 | `leads` | None | Full | Insert only (no read-back) |
 | `admin_notes`, `audit_log`, `login_events`, `notification_log`, `calendar_sync_log`, `session_type_revisions` | `login_events`: read own only. Others: none | Read all | None |
@@ -277,13 +314,17 @@ A `security definer` helper `public.is_admin()` (with `search_path = ''`) checks
 | Function | Called by | Does |
 | --- | --- | --- |
 | `request_booking(session_type_id, starts_at, note)` | user/client | Checks account is `active`, slot is inside availability, outside exceptions, meets notice/window rules, under daily cap; inserts `pending` booking. The exclusion constraint is the final race-condition guard |
+| `request_guest_booking(details, session_type_id, starts_at, note)` | server action (guest) | Refuses emails of rejected/banned accounts; upserts the lead; inserts an `unverified` booking with hashed verify and manage tokens |
+| `verify_guest_booking(token)` | server action (guest) | Checks the token and expiry, re-validates the slot, moves the booking to `pending` |
+| `cancel_guest_booking(token, reason)` | server action (guest) | Same cut-off rules as account cancellations |
+| `link_guest_records(profile_id)` | trigger on email confirmation | Links guest bookings and leads with the confirmed email; promotes to `client` if one is confirmed |
 | `cancel_booking(booking_id, reason)` | owner / admin | Applies the cancellation cut-off for clients; admins can always cancel |
 | `request_reschedule(booking_id, new_starts_at)` | owner | Creates the new pending booking linked to the old one and releases the old slot only after approval |
 | `approve_booking(booking_id)` | admin | Sets `confirmed`, records approver, **promotes `user → client`** if this is their first approved booking, logs both changes |
 | `reject_booking(booking_id, reason)` | admin | Sets `rejected`, frees the slot |
 | `set_account_status(profile_id, status, reason)` | admin | Rejects/bans/restores, cascades to bookings as described in 2.2 |
 | `set_role(profile_id, role)` | admin | With the last-admin and self-demotion guards |
-| `expire_pending_bookings()` | scheduled job | Rejects pending requests older than the expiry setting with reason "expired" |
+| `expire_pending_bookings()` | scheduled job | Rejects pending requests older than the expiry setting with reason "expired", and deletes unverified guest requests past their 1-hour window (their leads are kept) |
 
 Side effects that talk to outside services (emails, Google Calendar) run in server code **after** the database function succeeds, so a Google or email outage never blocks an approval. Failures are logged and retried.
 
@@ -306,7 +347,7 @@ Side effects that talk to outside services (emails, Google Calendar) run in serv
 | --- | --- | --- |
 | **Supabase** | Database, auth, RLS | Connect through v0 (injects env vars). Schema via Supabase MCP. Auth emails redirect through `NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL` in previews and `/auth/callback` in production |
 | **Resend** | Transactional email, and custom SMTP for Supabase auth emails | Connect through v0. Needs a verified sending domain (e.g. `mail.drvnresults.com`). Supabase's built-in email is limited to ~2 emails/hour and can't be used for real users |
-| **Google Calendar + Meet** | Create a calendar event with a Meet link on approval; update/cancel it on changes; optionally read busy times | Connected to the admin's Google account through Vercel Connect (managed tokens, no keys in the codebase). Events are created on the calendar chosen in Settings with the client as an attendee |
+| **Google Calendar + Meet** | Create a calendar event with a Meet link on approval; update/cancel it on changes; optionally read busy times | Connected to the admin's Google account through Vercel Connect (managed tokens, no keys in the codebase). Events are created on the calendar chosen in Settings with the client or guest **added as an attendee**, so Google also sends them its own invite and updates. Our emails still go out as the main record |
 | **Vercel Cron** | Reminders and pending-request expiry | `vercel.json` cron hitting protected route handlers |
 | **Sentry** | Already live. Add context (user ID, booking reference — never emails or notes) to errors in server actions | — |
 
@@ -315,8 +356,9 @@ Side effects that talk to outside services (emails, Google Calendar) run in serv
 | Email | To | Trigger |
 | --- | --- | --- |
 | Confirm your email / reset password | User | Supabase Auth (sent through Resend SMTP, branded templates) |
-| Booking requested | Client + admin | `request_booking` |
-| Booking confirmed (with Meet link and `.ics` attachment) | Client | `approve_booking` |
+| Confirm your session request (guest, 1-hour link) | Guest | `request_guest_booking` |
+| Booking requested | Client/guest + all admins | `request_booking` / `verify_guest_booking` |
+| Booking confirmed (with Meet link and `.ics` attachment; guests also get a manage link and an invite to create an account) | Client/guest | `approve_booking` |
 | Booking declined (with reason, if given) | Client | `reject_booking` / expiry |
 | Booking rescheduled / cancelled | Client + admin | Respective functions |
 | Reminder (24h before) | Client | Cron, respects notification preferences |
@@ -411,8 +453,8 @@ Status badges (text + colour, never colour alone):
 
 ### 8.3 Typography
 
-- One family for everything (currently the system sans stack). **Open question:** we recommend loading **Geist** via `next/font` for consistent rendering across devices; the landing page would look slightly different. Otherwise we keep the system stack.
-- Monospace (`font-mono`) only for references, codes, and small tags (`DRV-7K3Q9`, `/01`) — matches the landing page.
+- **Geist** for everything (headings and body), loaded with `next/font/google` in `app/layout.tsx` and mapped to `--font-sans`. This replaces the system font stack, so the landing page will render slightly differently but keeps the same weights and tracking.
+- **Geist Mono** (`font-mono`) only for references, codes, and small tags (`DRV-7K3Q9`, `/01`) — matches the landing page.
 - Scale:
   - Marketing headlines: `font-black`, tight tracking (`-0.04em` to `-0.06em`), `.section-title`.
   - Dashboard page title: `text-2xl font-bold tracking-tight`. Section title: `text-lg font-semibold`.
@@ -456,7 +498,8 @@ Components are customised only through tokens and `className` — no forks of sh
 - Security headers in `next.config.mjs`: `X-Content-Type-Options`, `Referrer-Policy`, `Strict-Transport-Security`, `X-Frame-Options: SAMEORIGIN` (the app now has signed-in, state-changing UI), `Permissions-Policy`, and a report-only CSP listing the Supabase URL in `connect-src`, tightened later.
 - IP addresses in login history are needed for security review; leads store a hashed IP only. Both covered in `/privacy`.
 - Sentry never receives emails, notes, or form contents.
-- DeepSec review before merging Phases 2, 5 and 6.
+- DeepSec review before merging Phases 2, 5, 6 and 7.
+- Guest tokens are 32+ random bytes, stored only as hashes, single-use for verification, and compared in constant time. Guest pages never reveal whether an email has an account.
 
 ---
 
@@ -465,17 +508,17 @@ Components are customised only through tokens and `className` — no forks of sh
 Each phase becomes its own GitHub issue (linked to #6) and its own PR, and ends with a working preview. Phases 1–2 must go first; 3 can run in parallel with 4.
 
 ### Phase 1 — Brand tokens & app shells
-- Move landing colours into semantic tokens (section 8.2) with no visual change; decide on the font.
+- Move landing colours into semantic tokens (section 8.2) with no visual change; load Geist and Geist Mono.
 - Add the shadcn components from 8.6 and the top-left Sonner `Toaster`.
 - Extract shared marketing header/footer; build empty account and admin shells (sidebar, breadcrumbs, mobile sheet).
 - Add security headers.
-- **Done when:** landing pages look identical; `/dashboard` and `/admin` shells render with placeholder content on desktop and mobile.
+- **Done when:** landing pages look identical apart from the switch to Geist; `/dashboard` and `/admin` shells render with placeholder content on desktop and mobile.
 
 ### Phase 2 — Supabase, auth, profiles, roles, login history
 - Connect Supabase; create enums, `profiles`, `app_settings`, `login_events`, `audit_log`, `is_admin()`, sign-up trigger, column grants, RLS.
 - Build `/signup`, `/signup/check-email`, `/login`, `/logout`, `/forgot-password`, `/reset-password`, `/auth/callback`, `/auth/error`, `/account/profile`, `/account/security`.
 - `proxy.ts` session refresh and route protection; banned check.
-- Bootstrap the first admin account.
+- Bootstrap the first admin accounts from your list of admin emails (each person signs up normally first, then is promoted once by SQL). From then on, admins promote each other in the app.
 - **Done when:** a new account can sign up, confirm, log in, edit their profile, and log out; sign-ins and failures appear in `login_events`; a non-admin is blocked from `/admin` both by redirect and by RLS.
 
 ### Phase 3 — Lead capture
@@ -496,6 +539,7 @@ Each phase becomes its own GitHub issue (linked to #6) and its own PR, and ends 
 - `/admin/bookings`, `/admin/bookings/[reference]` with approve/reject/cancel/complete/no-show and invoice status.
 - Pending-request expiry cron.
 - **Done when:** a user requests a slot, the slot disappears for others, an admin approves it, the user becomes a client, and every step shows in the booking timeline; two simultaneous requests for one slot result in exactly one booking.
+- Guest requests are **not** in this phase: they need email verification, so they ship in Phase 7 once email sending works. The `confirm` page shows only "Log in / Sign up" until then.
 
 ### Phase 6 — Client management (reject / ban) & activity
 - `/admin/clients` and `/admin/clients/[id]` with role change, reject, ban, restore (confirmation modals with reasons) and all history panels.
@@ -503,10 +547,12 @@ Each phase becomes its own GitHub issue (linked to #6) and its own PR, and ends 
 - `/admin/activity` audit and login history views.
 - **Done when:** a banned user is signed out and cannot sign in; a rejected user can sign in but can't book; every action is in the audit log.
 
-### Phase 7 — Email notifications
+### Phase 7 — Email notifications & guest requests
 - Connect Resend; verify sending domain; route Supabase auth emails through Resend SMTP.
 - React Email templates for section 5.1; `notification_log`; 24h reminder cron; `/account/notifications`.
-- **Done when:** each trigger sends the right email to the right person, failures are logged, and reminders respect preferences.
+- Guest requests (section 2.4): guest fields and tokens on `bookings`, `request_guest_booking`, `verify_guest_booking`, `cancel_guest_booking`, `link_guest_records`; guest form on `/book/[sessionSlug]/confirm`; `/book/request-sent`, `/book/verify/[token]`, `/bookings/manage/[token]`; rate limits and honeypot.
+- **Done when:** each trigger sends the right email to the right person, failures are logged, and reminders respect preferences; a guest can request, confirm by email, get approved, cancel from the manage link, and later sign up with the same email to see the booking as a client; an unconfirmed guest request never blocks a slot.
+- DeepSec review before merging (public, unauthenticated write path).
 
 ### Phase 8 — Google Calendar + Meet
 - Connect the admin Google account through Vercel Connect; choose the calendar in `/admin/settings`.
@@ -532,15 +578,26 @@ Each phase becomes its own GitHub issue (linked to #6) and its own PR, and ends 
 
 ---
 
-## 12. Open questions for you
+## 12. Questions
 
-1. **Font:** load Geist (or another font) site-wide, or keep the current system font?
-2. **Rejected accounts:** is "can sign in but can't book" right, or should rejected accounts also be blocked from signing in?
-3. **Booking rules defaults:** minimum notice (24h?), booking window (60 days?), slot interval (30 min?), pending expiry (72h?), client cancellation cut-off (24h?).
-4. **Business timezone** for availability (e.g. `America/New_York`)?
-5. **Admins:** who should be the first admin (email), and will there be more than one admin or team members with limited access (e.g. a "staff" role that can manage bookings but not settings)?
-6. **Guest booking:** should someone be able to request a session without creating an account first? (Plan assumes an account is required.)
-7. **Sending domain** for email (e.g. `mail.drvnresults.com`) — you'll need access to DNS to verify it.
-8. **Google account** whose calendar holds the sessions, and should clients be added as event attendees (they'd get Google's own invite email too)?
-9. **Invoice tracking:** is the simple `to invoice / invoiced / paid` status per booking enough, or do you also want invoice numbers/amounts recorded?
-10. **Legal pages:** do you have privacy policy and terms text, or should we draft placeholders for your lawyer to review?
+### 12.1 Answered (2026-12-02)
+
+| # | Question | Answer |
+| --- | --- | --- |
+| 1 | Font | Geist site-wide (section 8.3) |
+| 2 | Rejected accounts | Can sign in, can't book (section 2.2) |
+| 3 | Booking rule defaults | 24h notice, 60-day window, 30-min slots, 72h pending expiry, 24h cancellation cut-off (section 4.2 `app_settings`) |
+| 4 | Business timezone | `America/Chicago` |
+| 5 | Admins | Several full admins, no limited staff role (section 2.1) |
+| 6 | Guest booking | Allowed; guest details are collected and saved as a lead (section 2.4) |
+| 8b | Clients as calendar attendees | Yes (section 5) |
+| 9 | Invoice tracking | Status only — `not_applicable / to_invoice / invoiced / paid` |
+
+### 12.2 Still open (not blocking Phase 1)
+
+| # | Question | Needed by |
+| --- | --- | --- |
+| 5b | **Admin emails:** which email addresses should be the first admins? | Phase 2 |
+| 7 | **Sending domain** for email (e.g. `mail.drvnresults.com`). You'll need DNS access to verify it | Phase 7 |
+| 8a | **Google account** whose calendar holds the sessions | Phase 8 |
+| 10 | **Legal pages:** do you have privacy policy and terms text, or should we draft placeholders for your lawyer to review? | Phase 10 (privacy policy should be in place before guest requests go live in Phase 7) |
