@@ -15,7 +15,9 @@ export function PasswordField({
   errors,
   minLength,
   labelAction,
+  idPrefix = 'field',
 }: {
+  idPrefix?: string
   name?: string
   label?: string
   autoComplete: 'current-password' | 'new-password'
@@ -26,7 +28,7 @@ export function PasswordField({
 }) {
   const [visible, setVisible] = useState(false)
   const error = errors?.[0]
-  const { id, hintId, errorId, describedBy } = fieldIds('field', name, Boolean(hint), Boolean(error))
+  const { id, hintId, errorId, describedBy } = fieldIds(idPrefix, name, Boolean(hint), Boolean(error))
 
   return (
     <div className="flex flex-col gap-2">

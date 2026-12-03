@@ -1,8 +1,15 @@
 'use server'
 
-import type { AuthError } from '@supabase/supabase-js'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
+import {
+  EMAIL_NOT_AUTHORIZED_MESSAGE,
+  FIX_FIELDS_MESSAGE,
+  RATE_LIMIT_MESSAGE,
+  UNEXPECTED_MESSAGE,
+  isRateLimited,
+  readField,
+} from '@/lib/auth/action-helpers'
 import { recordLoginEvent } from '@/lib/auth/login-events'
 import { authCallbackUrl, safeNextPath } from '@/lib/auth/redirects'
 import { getRecoveryState } from '@/lib/auth/recovery'
@@ -10,22 +17,6 @@ import { getRequestContext } from '@/lib/auth/request-context'
 import { emailOnlySchema, newPasswordSchema, signInSchema, signUpSchema } from '@/lib/auth/schemas'
 import type { AuthFormState } from '@/lib/auth/types'
 import { createClient } from '@/lib/supabase/server'
-
-const RATE_LIMIT_CODES = new Set(['over_request_rate_limit', 'over_email_send_rate_limit'])
-const RATE_LIMIT_MESSAGE = 'Too many attempts. Please wait a few minutes and try again.'
-const UNEXPECTED_MESSAGE = 'Something went wrong on our side. Please try again in a moment.'
-const FIX_FIELDS_MESSAGE = 'Check the highlighted fields and try again.'
-const EMAIL_NOT_AUTHORIZED_MESSAGE =
-  "We couldn't send an email to this address right now. Please contact us and we'll help."
-
-function readField(formData: FormData, name: string) {
-  const value = formData.get(name)
-  return typeof value === 'string' ? value : ''
-}
-
-function isRateLimited(error: AuthError) {
-  return error.status === 429 || (error.code !== undefined && RATE_LIMIT_CODES.has(error.code))
-}
 
 export async function signUp(_previous: AuthFormState, formData: FormData): Promise<AuthFormState> {
   const values = {

@@ -6,10 +6,13 @@ type ServerClient = Awaited<ReturnType<typeof createClient>>
 /** A reset link only lets someone set a new password for this long after they open it. */
 export const RECOVERY_WINDOW_SECONDS = 60 * 60
 
-function recoveryStartedAt(amr: unknown): number | null {
+/** How long after an email-change link is opened the callback treats it as one. */
+const EMAIL_CHANGE_WINDOW_SECONDS = 10 * 60
+
+function authMethodStartedAt(amr: unknown, method: string): number | null {
   if (!Array.isArray(amr)) return null
   for (const entry of amr) {
-    if (entry && typeof entry === 'object' && (entry as { method?: unknown }).method === 'recovery') {
+    if (entry && typeof entry === 'object' && (entry as { method?: unknown }).method === method) {
       const timestamp = (entry as { timestamp?: unknown }).timestamp
       return typeof timestamp === 'number' ? timestamp : null
     }
@@ -17,10 +20,18 @@ function recoveryStartedAt(amr: unknown): number | null {
   return null
 }
 
-export function isRecentRecovery(amr: unknown, nowSeconds = Date.now() / 1000) {
-  const startedAt = recoveryStartedAt(amr)
+function isRecentAuthMethod(amr: unknown, method: string, windowSeconds: number, nowSeconds: number) {
+  const startedAt = authMethodStartedAt(amr, method)
   if (startedAt === null) return false
-  return startedAt <= nowSeconds + 60 && nowSeconds - startedAt <= RECOVERY_WINDOW_SECONDS
+  return startedAt <= nowSeconds + 60 && nowSeconds - startedAt <= windowSeconds
+}
+
+export function isRecentRecovery(amr: unknown, nowSeconds = Date.now() / 1000) {
+  return isRecentAuthMethod(amr, 'recovery', RECOVERY_WINDOW_SECONDS, nowSeconds)
+}
+
+export function isRecentEmailChange(amr: unknown, nowSeconds = Date.now() / 1000) {
+  return isRecentAuthMethod(amr, 'email_change', EMAIL_CHANGE_WINDOW_SECONDS, nowSeconds)
 }
 
 /**

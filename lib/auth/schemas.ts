@@ -28,3 +28,5 @@ export const signInSchema = z.object({
 export const emailOnlySchema = z.object({ email })
 
 export const newPasswordSchema = z.object({ password: newPassword })
+
+export { email as emailField, newPassword as newPasswordField }
