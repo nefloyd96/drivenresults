@@ -30,7 +30,7 @@ export async function AccountShell({ children }: { children: ReactNode }) {
           <AccountNav className="hidden md:block" isAdmin={profile.role === 'admin'} />
 
           <div className="ml-auto flex items-center gap-3">
-            <div className="hidden min-w-0 flex-col items-end sm:flex">
+            <div className="hidden min-w-0 flex-col items-end sm:flex md:hidden lg:flex">
               <span className="max-w-48 truncate text-sm font-semibold text-foreground">{name}</span>
               {profile.full_name ? (
                 <span className="max-w-48 truncate text-xs text-muted-foreground">{profile.email}</span>
@@ -43,7 +43,7 @@ export async function AccountShell({ children }: { children: ReactNode }) {
                 className="inline-flex h-9 items-center gap-2 rounded-full border border-border px-3.5 text-sm font-medium text-muted-foreground transition-colors outline-none hover:border-primary/60 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <LogOut className="size-4" aria-hidden="true" />
-                <span className="sr-only sm:not-sr-only">Log out</span>
+                <span className="sr-only sm:not-sr-only md:sr-only lg:not-sr-only">Log out</span>
               </button>
             </form>
           </div>
