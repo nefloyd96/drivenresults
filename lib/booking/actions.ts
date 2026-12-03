@@ -1,9 +1,11 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { after } from 'next/server'
 import { z } from 'zod'
 import { readField } from '@/lib/auth/action-helpers'
 import { bookingErrorMessage } from '@/lib/booking/errors'
+import { getEmailBaseUrl, notifyNewBooking } from '@/lib/booking/notify'
 import type { ActionState } from '@/lib/booking/types'
 import { createClient } from '@/lib/supabase/server'
 
@@ -43,9 +45,16 @@ export async function requestBooking(_previous: ActionState, formData: FormData)
 
   if (error) return { status: 'error', message: bookingErrorMessage(error) }
 
-  const row = (Array.isArray(data) ? data[0] : data) as { reference?: string } | null
+  const row = (Array.isArray(data) ? data[0] : data) as { id?: string; reference?: string } | null
   revalidatePath('/dashboard')
   revalidatePath('/admin')
+
+  if (row?.id) {
+    const bookingId = row.id
+    const baseUrl = await getEmailBaseUrl()
+    after(() => notifyNewBooking(bookingId, baseUrl))
+  }
+
   return { status: 'success', reference: row?.reference }
 }
 
