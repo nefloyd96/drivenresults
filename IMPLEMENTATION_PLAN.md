@@ -1,6 +1,6 @@
 # DRVN Results — Backend & Dashboards Implementation Plan
 
-Status: **Draft for review** · Tracking: [#6](https://github.com/nefloyd96/drivenresults/issues/6) · Last updated: 2026-12-02
+Status: **Approved by owner (2026-12-02)** · Milestone: [V1: Backend & dashboards](https://github.com/nefloyd96/drivenresults/milestone/1) · Tracking: [#6](https://github.com/nefloyd96/drivenresults/issues/6) · Last updated: 2026-12-02
 
 This plan adds accounts, roles, bookable sessions, an approval-based booking flow, lead capture, email notifications, Google Calendar + Meet, and user/client/admin dashboards to the existing DRVN Results site. It is written to be implemented phase by phase, with each phase tracked as its own GitHub issue.
 
@@ -28,7 +28,7 @@ This plan adds accounts, roles, bookable sessions, an approval-based booking flo
 | First admins | **`nate@drvnresults.com`** and **`dawson@drvnresults.com`** |
 | Calendar account | **`nate@drvnresults.com`** holds the session events and creates the Meet links |
 | Legal pages | **Placeholder** privacy policy and terms drafted by us, clearly marked for legal review before launch |
-| Sending domain | **Not decided yet** — needed before Phase 7 (see 12.2) |
+| Email sender | From **`nate@drvnresults.com`**, replies to **`dawson@drvnresults.com`**. Sent through Resend on the verified root domain `drvnresults.com` (Phase 7) |
 
 ## 1. Current state (what we're building on)
 
@@ -350,7 +350,7 @@ Side effects that talk to outside services (emails, Google Calendar) run in serv
 | Integration | Purpose | Setup |
 | --- | --- | --- |
 | **Supabase** | Database, auth, RLS | Connect through v0 (injects env vars). Schema via Supabase MCP. Auth emails redirect through `NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL` in previews and `/auth/callback` in production |
-| **Resend** | Transactional email, and custom SMTP for Supabase auth emails | Connect through v0. Needs a verified sending domain (e.g. `mail.drvnresults.com`). Supabase's built-in email is limited to ~2 emails/hour and can't be used for real users |
+| **Resend** | Transactional email, and custom SMTP for Supabase auth emails | Connect through v0. Sends from `nate@drvnresults.com` with reply-to `dawson@drvnresults.com` (both editable in `/admin/settings`). Verify `drvnresults.com` in Resend by adding its DKIM records, and add Resend to the domain's single SPF record alongside Google (`v=spf1 include:_spf.google.com include:<resend> ~all`). The domain currently has **no SPF record**, so this should be fixed even before Phase 7. Because automated mail shares Nate's Workspace mailbox address, spam complaints on booking emails count against that address, and its inbox will receive bounces and auto-replies. Supabase's built-in email is limited to ~2 emails/hour and can't be used for real users |
 | **Google Calendar + Meet** | Create a calendar event with a Meet link on approval; update/cancel it on changes; optionally read busy times | Connected to the admin's Google account through Vercel Connect (managed tokens, no keys in the codebase). Events are created on the calendar chosen in Settings with the client or guest **added as an attendee**, so Google also sends them its own invite and updates. Our emails still go out as the main record |
 | **Vercel Cron** | Reminders and pending-request expiry | `vercel.json` cron hitting protected route handlers |
 | **Sentry** | Already live. Add context (user ID, booking reference — never emails or notes) to errors in server actions | — |
@@ -552,7 +552,7 @@ Each phase becomes its own GitHub issue (linked to #6) and its own PR, and ends 
 - **Done when:** a banned user is signed out and cannot sign in; a rejected user can sign in but can't book; every action is in the audit log.
 
 ### Phase 7 — Email notifications & guest requests
-- Connect Resend; verify the sending domain (still to be chosen, see 12.2); route Supabase auth emails through Resend SMTP.
+- Connect Resend; verify `drvnresults.com` (DKIM + SPF records added by the owner at the DNS provider); send from `nate@drvnresults.com` with reply-to `dawson@drvnresults.com`; route Supabase auth emails through Resend SMTP.
 - Publish the placeholder `/privacy` page (and `/terms`) before guest requests go live, since guests submit personal details here.
 - React Email templates for section 5.1; `notification_log`; 24h reminder cron; `/account/notifications`.
 - Guest requests (section 2.4): guest fields and tokens on `bookings`, `request_guest_booking`, `verify_guest_booking`, `cancel_guest_booking`, `link_guest_records`; guest form on `/book/[sessionSlug]/confirm`; `/book/request-sent`, `/book/verify/[token]`, `/bookings/manage/[token]`; rate limits and honeypot.
@@ -600,9 +600,8 @@ Each phase becomes its own GitHub issue (linked to #6) and its own PR, and ends 
 | 5b | First admin emails | `nate@drvnresults.com`, `dawson@drvnresults.com` (Phase 2) |
 | 8a | Calendar account | `nate@drvnresults.com` (Phase 8) |
 | 10 | Legal pages | Draft placeholders, marked for legal review. Published in Phase 7, replaced with reviewed text in Phase 10 |
+| 7 | Email sender | From `nate@drvnresults.com`, reply-to `dawson@drvnresults.com`, on the root domain `drvnresults.com` (section 5) |
 
-### 12.2 Still open (not blocking Phases 1–6)
+### 12.2 Still open
 
-| # | Question | Needed by |
-| --- | --- | --- |
-| 7 | **Sending domain** for email (e.g. `mail.drvnresults.com`). You'll need DNS access to verify it | Start of Phase 7 |
+None. Plan approved by the owner on 2026-12-02. The only owner action still needed is adding Resend's DNS records (and the missing SPF record) at the start of Phase 7.
