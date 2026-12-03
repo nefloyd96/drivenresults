@@ -1,7 +1,7 @@
 'use client'
 
 import { Eye, EyeOff } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { FieldError, FieldHint, authInputClassName, fieldIds } from '@/components/auth/text-field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -14,6 +14,7 @@ export function PasswordField({
   hint,
   errors,
   minLength,
+  labelAction,
 }: {
   name?: string
   label?: string
@@ -21,6 +22,7 @@ export function PasswordField({
   hint?: string
   errors?: string[]
   minLength?: number
+  labelAction?: ReactNode
 }) {
   const [visible, setVisible] = useState(false)
   const error = errors?.[0]
@@ -28,9 +30,12 @@ export function PasswordField({
 
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor={id} className="text-foreground">
-        {label}
-      </Label>
+      <div className="flex items-center justify-between gap-4">
+        <Label htmlFor={id} className="text-foreground">
+          {label}
+        </Label>
+        {labelAction}
+      </div>
       <div className="relative">
         <Input
           id={id}

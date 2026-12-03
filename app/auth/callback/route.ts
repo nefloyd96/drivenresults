@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { recordLoginEvent } from '@/lib/auth/login-events'
-import { safeNextPath } from '@/lib/auth/redirects'
+import { amrFromIssuedAccessToken, isRecentRecovery } from '@/lib/auth/recovery'
+import { RESET_PASSWORD_PATH, safeNextPath } from '@/lib/auth/redirects'
 import { createClient } from '@/lib/supabase/server'
 
 export async function GET(request: NextRequest) {
@@ -19,6 +20,12 @@ export async function GET(request: NextRequest) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code)
 
     if (!error && data.user) {
+      // The preview redirect proxy can drop query strings, so reset links are
+      // recognised by how the session was created rather than by `?next=`.
+      if (isRecentRecovery(amrFromIssuedAccessToken(data.session.access_token))) {
+        return NextResponse.redirect(`${origin}${RESET_PASSWORD_PATH}`)
+      }
+
       await recordLoginEvent({ eventType: 'sign_in', profileId: data.user.id, email: data.user.email })
       return NextResponse.redirect(`${origin}${next}`)
     }

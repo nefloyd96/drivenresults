@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useActionState } from 'react'
 import { FormMessage } from '@/components/auth/form-message'
 import { PasswordField } from '@/components/auth/password-field'
@@ -34,7 +35,18 @@ export function LoginForm({ next }: { next?: string }) {
           defaultValue={state.values?.email}
           errors={errors.email}
         />
-        <PasswordField autoComplete="current-password" errors={errors.password} />
+        <PasswordField
+          autoComplete="current-password"
+          errors={errors.password}
+          labelAction={
+            <Link
+              href="/forgot-password"
+              className="text-sm font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-primary hover:underline"
+            >
+              Forgot password?
+            </Link>
+          }
+        />
 
         <SubmitButton pendingLabel="Logging in…">Log in</SubmitButton>
       </form>

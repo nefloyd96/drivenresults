@@ -5,8 +5,9 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { recordLoginEvent } from '@/lib/auth/login-events'
 import { authCallbackUrl, safeNextPath } from '@/lib/auth/redirects'
+import { getRecoveryState } from '@/lib/auth/recovery'
 import { getRequestContext } from '@/lib/auth/request-context'
-import { emailOnlySchema, signInSchema, signUpSchema } from '@/lib/auth/schemas'
+import { emailOnlySchema, newPasswordSchema, signInSchema, signUpSchema } from '@/lib/auth/schemas'
 import type { AuthFormState } from '@/lib/auth/types'
 import { createClient } from '@/lib/supabase/server'
 
@@ -194,6 +195,129 @@ export async function resendConfirmation(
     message: 'If that address has an account waiting for confirmation, a new link is on its way.',
     values: { email: parsed.data.email },
   }
+}
+
+export async function requestPasswordReset(
+  _previous: AuthFormState,
+  formData: FormData,
+): Promise<AuthFormState> {
+  const values = { email: readField(formData, 'email') }
+  const parsed = emailOnlySchema.safeParse(values)
+
+  if (!parsed.success) {
+    return {
+      status: 'error',
+      message: FIX_FIELDS_MESSAGE,
+      fieldErrors: z.flattenError(parsed.error).fieldErrors,
+      values,
+    }
+  }
+
+  const { email } = parsed.data
+  const { origin } = await getRequestContext()
+  const supabase = await createClient()
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: authCallbackUrl(origin),
+  })
+
+  if (error) {
+    if (isRateLimited(error)) return { status: 'error', message: RATE_LIMIT_MESSAGE, values }
+    if (error.code === 'email_address_not_authorized') {
+      return { status: 'error', message: EMAIL_NOT_AUTHORIZED_MESSAGE, values }
+    }
+    console.error('[auth] Password reset request failed:', error.code ?? error.status)
+    return { status: 'error', message: UNEXPECTED_MESSAGE, values }
+  }
+
+  await recordLoginEvent({ eventType: 'password_reset_requested', email })
+
+  // Same reply whether or not the address has an account.
+  return {
+    status: 'success',
+    message:
+      'If an account uses that address, a reset link is on its way. It works for one hour, in this browser or any other.',
+    values: { email },
+  }
+}
+
+const RESET_EXPIRED_MESSAGE = 'This reset link has expired. Request a new one to continue.'
+
+export async function updatePassword(
+  _previous: AuthFormState,
+  formData: FormData,
+): Promise<AuthFormState> {
+  const parsed = newPasswordSchema.safeParse({ password: readField(formData, 'password') })
+
+  if (!parsed.success) {
+    return {
+      status: 'error',
+      message: FIX_FIELDS_MESSAGE,
+      fieldErrors: z.flattenError(parsed.error).fieldErrors,
+    }
+  }
+
+  const supabase = await createClient()
+  const recovery = await getRecoveryState(supabase)
+  if (recovery.status !== 'ready') return { status: 'error', message: RESET_EXPIRED_MESSAGE }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('status')
+    .eq('id', recovery.userId)
+    .maybeSingle()
+
+  if (!profile || profile.status === 'banned') {
+    await supabase.auth.signOut()
+    return {
+      status: 'error',
+      message: "This account can't sign in. If you think this is a mistake, please contact us.",
+    }
+  }
+
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password })
+
+  if (error) {
+    if (error.code === 'same_password') {
+      return {
+        status: 'error',
+        message: FIX_FIELDS_MESSAGE,
+        fieldErrors: { password: ['Choose a password that is different from your current one.'] },
+      }
+    }
+    if (error.code === 'weak_password') {
+      return {
+        status: 'error',
+        message: 'Choose a stronger password.',
+        fieldErrors: {
+          password: [
+            'This password is too weak or has appeared in a known data breach. Try a longer, unique one.',
+          ],
+        },
+      }
+    }
+    if (isRateLimited(error)) return { status: 'error', message: RATE_LIMIT_MESSAGE }
+    if (error.code === 'session_not_found' || error.code === 'reauthentication_needed') {
+      return { status: 'error', message: RESET_EXPIRED_MESSAGE }
+    }
+    console.error('[auth] Password update failed:', error.code ?? error.status)
+    return { status: 'error', message: UNEXPECTED_MESSAGE }
+  }
+
+  await recordLoginEvent({
+    eventType: 'password_changed',
+    profileId: recovery.userId,
+    email: recovery.email,
+  })
+
+  // A reset can mean someone else had the old password, so end every session,
+  // including the one the reset link opened.
+  const { error: signOutError } = await supabase.auth.signOut({ scope: 'global' })
+  if (signOutError) {
+    console.error('[auth] Sign-out after password reset failed:', signOutError.code ?? signOutError.status)
+    await supabase.auth.signOut({ scope: 'local' })
+  }
+
+  redirect('/login?password_reset=1')
 }
 
 export async function signOut() {

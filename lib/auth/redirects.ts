@@ -1,6 +1,7 @@
 export const DEFAULT_SIGNED_IN_PATH = '/dashboard'
 
-const AUTH_PATHS = ['/login', '/signup', '/logout', '/auth']
+const AUTH_PATHS = ['/login', '/signup', '/logout', '/auth', '/forgot-password', '/reset-password']
+export const RESET_PASSWORD_PATH = '/reset-password'
 const INTERNAL_ORIGIN = 'http://internal.invalid'
 
 /**

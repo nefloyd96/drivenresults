@@ -46,6 +46,15 @@ export default async function AuthErrorPage({
           Send a new link
         </Link>
       </div>
+      <p className="text-sm leading-6 text-muted-foreground">
+        Was this a password reset link?{' '}
+        <Link
+          href="/forgot-password"
+          className="font-semibold text-foreground underline-offset-4 transition-colors hover:text-primary hover:underline"
+        >
+          Request a new reset link
+        </Link>
+      </p>
     </AuthShell>
   )
 }

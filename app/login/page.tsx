@@ -25,6 +25,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   const next = nextParam ? safeNextPath(nextParam) : undefined
   const error = firstValue(params.error)
   const signedOut = firstValue(params.signed_out) === '1'
+  const passwordReset = firstValue(params.password_reset) === '1'
 
   const supabase = await createClient()
   const {
@@ -55,6 +56,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
         </FormMessage>
       ) : null}
       {signedOut ? <FormMessage tone="success">{"You've been logged out."}</FormMessage> : null}
+      {passwordReset ? (
+        <FormMessage tone="success">
+          Password updated and every device signed out. Log in with your new password.
+        </FormMessage>
+      ) : null}
       <LoginForm next={next} />
     </AuthShell>
   )
