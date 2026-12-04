@@ -4,6 +4,8 @@ import { cn } from '@/lib/utils'
 const tabs = [
   { href: '/admin', label: 'Bookings' },
   { href: '/admin/availability', label: 'Availability' },
+  { href: '/admin/clients', label: 'Clients' },
+  { href: '/admin/activity', label: 'Activity' },
 ] as const
 
 export function AdminTabs({ current }: { current: (typeof tabs)[number]['href'] }) {

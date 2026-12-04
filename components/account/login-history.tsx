@@ -10,6 +10,7 @@ export type LoginHistoryEvent = {
   user_agent: string | null
   city: string | null
   country: string | null
+  email?: string | null
 }
 
 const EVENT_DETAILS: Record<LoginEventType, { label: string; icon: LucideIcon; warning?: boolean }> = {
@@ -21,7 +22,15 @@ const EVENT_DETAILS: Record<LoginEventType, { label: string; icon: LucideIcon; w
   email_changed: { label: 'Email changed', icon: Mail },
 }
 
-export function LoginHistory({ events, timeZone }: { events: LoginHistoryEvent[]; timeZone: string }) {
+export function LoginHistory({
+  events,
+  timeZone,
+  showEmail = false,
+}: {
+  events: LoginHistoryEvent[]
+  timeZone: string
+  showEmail?: boolean
+}) {
   if (events.length === 0) {
     return <p className="text-sm leading-6 text-muted-foreground">No sign-in activity recorded yet.</p>
   }
@@ -56,7 +65,9 @@ export function LoginHistory({ events, timeZone }: { events: LoginHistoryEvent[]
                   {details.label}
                 </p>
                 <p className="truncate text-xs leading-5 text-muted-foreground">
-                  {[describeDevice(event.user_agent), location].filter(Boolean).join(' · ')}
+                  {[showEmail ? event.email : null, describeDevice(event.user_agent), location]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </p>
               </div>
               <time
