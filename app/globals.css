@@ -15,10 +15,15 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
   --radius-lg: var(--radius);
 }
 
-:root { color-scheme: dark; --background: #0a0a0a; --foreground: #fafafa; --card: #18181b; --card-foreground: #fafafa; --primary: #facc15; --primary-foreground: #09090b; --border: #27272a; --input: #27272a; --ring: #facc15; --muted-foreground: #a1a1aa; --radius: 0.75rem; }
+:root { color-scheme: dark; --background: #0a0a0a; --foreground: #fafafa; --card: #18181b; --card-foreground: #fafafa; --popover: #18181b; --popover-foreground: #fafafa; --muted: #111113; --primary: #facc15; --primary-foreground: #09090b; --border: #27272a; --input: #27272a; --ring: #facc15; --muted-foreground: #a1a1aa; --destructive: #f87171; --success: #34d399; --radius: 0.75rem; }
 
 @layer base { * { @apply border-border outline-ring/50; } html { scroll-behavior: smooth; } body { @apply bg-background text-foreground; position: relative; } body::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.18; background-image: radial-gradient(circle, rgba(250, 204, 21, 0.42) 0 1px, transparent 1.5px), radial-gradient(circle, rgba(234, 179, 8, 0.28) 0 1px, transparent 1.5px); background-size: 42px 42px, 67px 67px; background-position: 0 0, 18px 26px; mask-image: linear-gradient(to bottom, transparent, black 12%, black 80%, transparent); animation: pixel-drift 22s linear infinite; } body::after { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.08; background: linear-gradient(115deg, transparent 0 47%, rgba(250, 204, 21, 0.22) 48%, transparent 49% 100%); background-size: 180px 180px; animation: scan-drift 28s linear infinite; } }
 
