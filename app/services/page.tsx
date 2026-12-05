@@ -18,8 +18,8 @@ export default function ServicesPage() {
         <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 lg:px-8">
           <Link href="/" aria-label="DRVN Results home"><Image src={logoUrl} alt="DRVN Results" width={128} height={64} className="h-14 w-auto object-contain" /></Link>
           <nav className="hidden items-center gap-8 text-sm text-zinc-400 md:flex"><Link href="/services" className="text-yellow-400">Services</Link><Link href="/#results" className="transition hover:text-yellow-400">Results</Link><Link href="/process" className="transition hover:text-yellow-400">Process</Link><Link href="/#faq" className="transition hover:text-yellow-400">FAQ</Link></nav>
-          <Link href="/book" className="hidden min-h-11 items-center gap-2 rounded-full bg-yellow-400 px-5 text-sm font-bold text-black transition hover:bg-yellow-300 md:inline-flex">Book Strategy Call <ArrowUpRight className="size-4" /></Link>
-          <Link href="/" className="inline-flex items-center gap-2 text-sm text-zinc-400 transition hover:text-yellow-400 md:hidden"><ArrowLeft className="size-4" /> Home</Link>
+          <div className="hidden items-center gap-6 md:flex"><Link href="/login" className="text-sm font-semibold text-zinc-300 transition hover:text-yellow-400">Log in</Link><Link href="/book" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-yellow-400 px-5 text-sm font-bold text-black transition hover:bg-yellow-300">Book Strategy Call <ArrowUpRight className="size-4" /></Link></div>
+          <div className="flex items-center gap-5 text-sm md:hidden"><Link href="/" className="inline-flex items-center gap-2 text-zinc-400 transition hover:text-yellow-400"><ArrowLeft className="size-4" /> Home</Link><Link href="/login" className="font-semibold text-zinc-100 transition hover:text-yellow-400">Log in</Link></div>
         </div>
       </header>
       <section className="mx-auto max-w-7xl px-5 pb-16 pt-20 lg:px-8 lg:pb-24 lg:pt-28">
