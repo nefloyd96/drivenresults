@@ -8,6 +8,8 @@ const MESSAGES: Record<string, string> = {
   guest_too_many_pending: 'You already have 2 requests waiting for review. We will reply to those first.',
   guest_requests_full:
     "We're working through a lot of requests right now. Please try again tomorrow, or create a free account to book now.",
+  link_invalid: "This confirmation link didn't work. Please request your time again.",
+  link_expired: 'This confirmation link has expired. Please request your time again.',
   name_required: 'Enter your name.',
   invalid_email: 'Enter a valid email address.',
   too_many_pending: 'You already have 3 requests waiting for review. We will reply to those first.',

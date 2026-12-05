@@ -100,21 +100,24 @@ export function SlotPicker({
             </p>
           ) : (
             <p className="mt-2 text-pretty text-sm leading-relaxed text-muted-foreground">
-              We&apos;ll review it and email you to confirm
+              We sent a confirmation link to
               {state.email ? (
                 <>
                   {' '}
-                  at <span className="font-semibold text-foreground">{state.email}</span>
+                  <span className="font-semibold text-foreground">{state.email}</span>
                 </>
-              ) : null}
-              . A receipt is on its way now
+              ) : (
+                ' your email'
+              )}
+              . Open it to confirm your request
               {state.reference ? (
                 <>
                   {' '}
-                  with reference <span className="font-mono font-semibold text-foreground">{state.reference}</span>
+                  (<span className="font-mono font-semibold text-foreground">{state.reference}</span>)
                 </>
               ) : null}
-              . Need to change something? Just reply to that email.
+              . The time isn&apos;t held and our team won&apos;t see it until you do. Can&apos;t find it? Check your
+              spam folder.
             </p>
           )}
         </div>

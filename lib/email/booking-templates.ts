@@ -125,6 +125,40 @@ export function newBookingAdminEmail(data: NewBookingEmailData) {
   }
 }
 
+export type GuestVerifyEmailData = {
+  reference: string
+  sessionName: string
+  firstName: string
+  when: string
+  confirmUrl: string
+  /** e.g. "1 hour" or "30 minutes" */
+  validFor: string
+}
+
+export function guestVerifyEmail(data: GuestVerifyEmailData) {
+  const rows: Row[] = [
+    { label: 'Session', value: data.sessionName },
+    { label: 'Requested', value: data.when },
+    { label: 'Reference', value: data.reference },
+  ]
+  const intro = `Hi ${data.firstName}, please confirm this is your email so we can send your request to our team. The time isn't held until you do, and the link works for ${data.validFor}.`
+  const ignore = "Didn't ask for this? Ignore this email and nothing will be booked."
+
+  return {
+    subject: `Confirm your strategy call request (${data.reference})`,
+    html: layout({
+      preheader: `Confirm your request for ${data.when}`,
+      eyebrow: 'One more step',
+      heading: 'Confirm your request',
+      intro,
+      rows,
+      cta: { label: 'Confirm my request', href: data.confirmUrl },
+      footer: `${ignore} If the button doesn't work, paste this link into your browser: ${data.confirmUrl}`,
+    }),
+    text: `Confirm your request\n\n${intro}\n\n${rowsText(rows)}\n\nConfirm it here: ${data.confirmUrl}\n\n${ignore}\n`,
+  }
+}
+
 export type BookingReceivedEmailData = {
   reference: string
   sessionName: string

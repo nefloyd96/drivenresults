@@ -63,7 +63,12 @@ export default async function AdminBookingsPage() {
 
   const since = new Date(Date.now() - 60 * 86_400_000).toISOString()
   const [{ data, error }, settings] = await Promise.all([
-    supabase.from('bookings').select(ADMIN_COLUMNS).gte('starts_at', since).order('starts_at', { ascending: true }),
+    supabase
+      .from('bookings')
+      .select(ADMIN_COLUMNS)
+      .gte('starts_at', since)
+      .neq('status', 'unverified')
+      .order('starts_at', { ascending: true }),
     getBookingSettings(),
   ])
   if (error) console.error('[admin] Could not load bookings:', error.message)

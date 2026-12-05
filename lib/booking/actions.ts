@@ -6,7 +6,8 @@ import { z } from 'zod'
 import { readField } from '@/lib/auth/action-helpers'
 import { bookingErrorMessage, UNEXPECTED_BOOKING_MESSAGE } from '@/lib/booking/errors'
 import { parseIntakeJson } from '@/lib/booking/intake'
-import { getEmailBaseUrl, notifyNewBooking } from '@/lib/booking/notify'
+import { createGuestToken, hashGuestToken, isGuestToken } from '@/lib/booking/guest-token'
+import { getEmailBaseUrl, notifyGuestVerification, notifyNewBooking } from '@/lib/booking/notify'
 import type { ActionState } from '@/lib/booking/types'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
@@ -107,11 +108,13 @@ export async function requestGuestBooking(_previous: ActionState, formData: Form
     }
   }
 
+  const { token, hash } = createGuestToken()
   const { data, error } = await createAdminClient().rpc('request_guest_booking', {
     p_session_type_id: parsed.data.sessionTypeId,
     p_starts_at: parsed.data.startsAt,
     p_name: parsed.data.name,
     p_email: parsed.data.email,
+    p_token_hash: hash,
     p_company: parsed.data.company || null,
     p_note: parsed.data.note || null,
     p_timezone: parsed.data.timezone || null,
@@ -126,11 +129,40 @@ export async function requestGuestBooking(_previous: ActionState, formData: Form
     return { status: 'error', message }
   }
 
+  // The request holds no slot and reaches no admin until the guest clicks the emailed link.
   const row = firstRow(data)
-  revalidatePath('/admin')
-  if (row?.id) await scheduleNewBookingEmails(row.id)
+  if (row?.id) {
+    const bookingId = row.id
+    const baseUrl = await getEmailBaseUrl()
+    after(() => notifyGuestVerification(bookingId, token, baseUrl))
+  }
 
   return { status: 'success', reference: row?.reference, email: parsed.data.email.toLowerCase() }
+}
+
+/** Confirms a guest's email from the link we sent, making their request pending for admin review. */
+export async function confirmGuestBooking(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const token = readField(formData, 'token')
+  if (!isGuestToken(token)) return { status: 'error', message: bookingErrorMessage({ message: 'link_invalid' }) }
+
+  const { data, error } = await createAdminClient().rpc('verify_guest_booking', {
+    p_token_hash: hashGuestToken(token),
+  })
+
+  if (error) {
+    const message = bookingErrorMessage(error)
+    if (message === UNEXPECTED_BOOKING_MESSAGE) console.error(`[booking] guest confirmation failed: ${error.message}`)
+    return { status: 'error', message }
+  }
+
+  const row = firstRow(data) as { id?: string; reference?: string; newly_verified?: boolean } | null
+  if (row?.id && row.newly_verified) {
+    revalidatePath('/book')
+    revalidatePath('/admin')
+    await scheduleNewBookingEmails(row.id)
+  }
+
+  return { status: 'success', reference: row?.reference }
 }
 
 function firstRow(data: unknown) {

@@ -1,6 +1,6 @@
 import 'server-only'
 import { getRequestContext } from '@/lib/auth/request-context'
-import { bookingReceivedClientEmail, newBookingAdminEmail } from '@/lib/email/booking-templates'
+import { bookingReceivedClientEmail, guestVerifyEmail, newBookingAdminEmail } from '@/lib/email/booking-templates'
 import { sendEmail, type EmailSender } from '@/lib/email/send'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { intakeRows } from './intake'
@@ -20,6 +20,61 @@ export async function getEmailBaseUrl() {
 
 function describeWhen(startsAt: string, endsAt: string, timeZone: string) {
   return `${formatLongDate(startsAt, timeZone)}, ${formatTimeRange(startsAt, endsAt, timeZone)} ${timeZoneAbbreviation(timeZone, Date.parse(startsAt))}`
+}
+
+function describeDuration(ms: number) {
+  const minutes = Math.max(1, Math.round(ms / 60_000))
+  if (minutes % 60 === 0) {
+    const hours = minutes / 60
+    return hours === 1 ? '1 hour' : `${hours} hours`
+  }
+  return minutes === 1 ? '1 minute' : `${minutes} minutes`
+}
+
+/** Sends a guest the link that confirms their email and turns the request into a pending booking. */
+export async function notifyGuestVerification(bookingId: string, token: string, baseUrl: string) {
+  const db = createAdminClient()
+
+  const [{ data: booking }, { data: settings }] = await Promise.all([
+    db
+      .from('bookings')
+      .select(
+        'id, reference, session_type_id, starts_at, ends_at, timezone_at_booking, guest_name, guest_email, guest_verify_expires_at, created_at',
+      )
+      .eq('id', bookingId)
+      .maybeSingle(),
+    db
+      .from('app_settings')
+      .select('business_timezone, email_sender_name, email_from_address, email_reply_to')
+      .eq('id', true)
+      .single(),
+  ])
+
+  if (!booking?.guest_email || !settings) {
+    console.error(`[email] guest verification ${bookingId}: booking or settings not found`)
+    return
+  }
+
+  const { data: sessionType } = await db
+    .from('session_types')
+    .select('name')
+    .eq('id', booking.session_type_id)
+    .maybeSingle()
+
+  const timeZone = booking.timezone_at_booking || settings.business_timezone
+  const message = guestVerifyEmail({
+    reference: booking.reference,
+    sessionName: sessionType?.name ?? 'Strategy call',
+    firstName: booking.guest_name?.trim().split(/\s+/)[0] || 'there',
+    when: describeWhen(booking.starts_at, booking.ends_at, timeZone),
+    confirmUrl: `${baseUrl}/book/confirm?token=${encodeURIComponent(token)}`,
+    validFor: describeDuration(Date.parse(booking.guest_verify_expires_at) - Date.parse(booking.created_at)),
+  })
+
+  await sendEmail(
+    { name: settings.email_sender_name, from: settings.email_from_address, replyTo: settings.email_reply_to },
+    { template: 'guest_booking_verify', to: [booking.guest_email], bookingId: booking.id, ...message },
+  )
 }
 
 /** Emails every admin about a new request and sends the client a receipt. */
