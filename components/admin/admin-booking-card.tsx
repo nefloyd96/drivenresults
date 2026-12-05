@@ -2,9 +2,15 @@ import type { ReactNode } from 'react'
 import { StatusBadge } from '@/components/booking/status-badge'
 import type { BookingRow } from '@/lib/booking/data'
 import { formatBookingWhen } from '@/lib/booking/format'
+import { intakeRows } from '@/lib/booking/intake'
 
 export type AdminBookingRow = BookingRow & {
   created_at: string
+  user_id: string | null
+  guest_name: string | null
+  guest_email: string | null
+  guest_company: string | null
+  intake: unknown
   client: { full_name: string | null; email: string; company: string | null; phone: string | null } | null
 }
 
@@ -18,6 +24,11 @@ export function AdminBookingCard({
   children?: ReactNode
 }) {
   const client = booking.client
+  const isGuest = !booking.user_id && Boolean(booking.guest_email)
+  const name = client?.full_name || booking.guest_name
+  const email = client?.email ?? booking.guest_email
+  const company = client?.company ?? booking.guest_company
+  const intake = intakeRows(booking.intake)
   const reason =
     booking.status === 'rejected'
       ? booking.rejection_reason
@@ -42,25 +53,25 @@ export function AdminBookingCard({
 
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
         <div className="flex flex-col">
-          <dt className="text-xs text-muted-foreground">Client</dt>
-          <dd className="font-medium text-foreground">{client?.full_name || 'No name given'}</dd>
+          <dt className="text-xs text-muted-foreground">{isGuest ? 'Guest (no account)' : 'Client'}</dt>
+          <dd className="font-medium text-foreground">{name || 'No name given'}</dd>
         </div>
         <div className="flex min-w-0 flex-col">
           <dt className="text-xs text-muted-foreground">Email</dt>
           <dd className="truncate">
-            {client?.email ? (
-              <a href={`mailto:${client.email}`} className="text-primary underline-offset-4 hover:underline">
-                {client.email}
+            {email ? (
+              <a href={`mailto:${email}`} className="text-primary underline-offset-4 hover:underline">
+                {email}
               </a>
             ) : (
               <span className="text-muted-foreground">Account deleted</span>
             )}
           </dd>
         </div>
-        {client?.company ? (
+        {company ? (
           <div className="flex flex-col">
             <dt className="text-xs text-muted-foreground">Company</dt>
-            <dd className="text-foreground">{client.company}</dd>
+            <dd className="text-foreground">{company}</dd>
           </div>
         ) : null}
         {client?.phone ? (
@@ -79,6 +90,20 @@ export function AdminBookingCard({
         <blockquote className="whitespace-pre-line border-l-2 border-primary/50 pl-4 text-sm leading-relaxed text-muted-foreground">
           {booking.client_note}
         </blockquote>
+      ) : null}
+
+      {intake.length > 0 ? (
+        <details className="rounded-xl border border-border bg-background/60 px-4 py-3 text-sm">
+          <summary className="cursor-pointer font-semibold text-foreground">Growth audit answers</summary>
+          <dl className="mt-3 flex flex-col gap-3">
+            {intake.map((row) => (
+              <div key={row.label} className="flex flex-col gap-0.5">
+                <dt className="text-xs text-muted-foreground">{row.label}</dt>
+                <dd className="whitespace-pre-line break-words leading-relaxed text-foreground">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       ) : null}
 
       {reason ? <p className="text-sm text-muted-foreground">Reason: {reason}</p> : null}
