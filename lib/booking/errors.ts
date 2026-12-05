@@ -5,6 +5,11 @@ const MESSAGES: Record<string, string> = {
   session_unavailable: 'That session is no longer offered.',
   too_soon: 'That time is too soon to book. Please pick a later time.',
   too_far: 'That time is too far ahead. Please pick an earlier date.',
+  guest_too_many_pending: 'You already have 2 requests waiting for review. We will reply to those first.',
+  guest_requests_full:
+    "We're working through a lot of requests right now. Please try again tomorrow, or create a free account to book now.",
+  name_required: 'Enter your name.',
+  invalid_email: 'Enter a valid email address.',
   too_many_pending: 'You already have 3 requests waiting for review. We will reply to those first.',
   slot_unavailable: 'That time is no longer available. Please pick another.',
   day_full: 'That day is fully booked. Please pick another day.',

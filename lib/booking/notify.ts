@@ -3,6 +3,7 @@ import { getRequestContext } from '@/lib/auth/request-context'
 import { bookingReceivedClientEmail, newBookingAdminEmail } from '@/lib/email/booking-templates'
 import { sendEmail, type EmailSender } from '@/lib/email/send'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { intakeRows } from './intake'
 import { formatLongDate, formatTimeRange, timeZoneAbbreviation } from './format'
 
 const PRODUCTION_FALLBACK_URL = 'https://drvnresults.com'
@@ -28,7 +29,9 @@ export async function notifyNewBooking(bookingId: string, baseUrl: string) {
   const [{ data: booking }, { data: settings }, { data: admins }] = await Promise.all([
     db
       .from('bookings')
-      .select('id, reference, user_id, session_type_id, starts_at, ends_at, client_note, timezone_at_booking')
+      .select(
+        'id, reference, user_id, session_type_id, starts_at, ends_at, client_note, timezone_at_booking, guest_name, guest_email, guest_company, intake',
+      )
       .eq('id', bookingId)
       .maybeSingle(),
     db
@@ -57,8 +60,9 @@ export async function notifyNewBooking(bookingId: string, baseUrl: string) {
     replyTo: settings.email_reply_to,
   }
   const sessionName = sessionType?.name ?? 'Session'
-  const clientEmail = client?.email ?? ''
-  const clientName = client?.full_name?.trim() || clientEmail || 'A client'
+  const isGuest = !booking.user_id && Boolean(booking.guest_email)
+  const clientEmail = client?.email ?? booking.guest_email ?? ''
+  const clientName = client?.full_name?.trim() || booking.guest_name?.trim() || clientEmail || 'A client'
   const businessTz = settings.business_timezone
   const clientTz = booking.timezone_at_booking || businessTz
 
@@ -74,8 +78,10 @@ export async function notifyNewBooking(bookingId: string, baseUrl: string) {
     sessionName,
     clientName,
     clientEmail,
-    company: client?.company ?? null,
+    company: client?.company ?? booking.guest_company ?? null,
     note: booking.client_note,
+    isGuest,
+    intake: intakeRows(booking.intake),
     whenBusiness: describeWhen(booking.starts_at, booking.ends_at, businessTz),
     whenClient: clientTz !== businessTz ? describeWhen(booking.starts_at, booking.ends_at, clientTz) : null,
     adminUrl: `${baseUrl}/admin`,
@@ -97,7 +103,7 @@ export async function notifyNewBooking(bookingId: string, baseUrl: string) {
       sessionName,
       firstName: clientName.split(/\s+/)[0] || 'there',
       when: describeWhen(booking.starts_at, booking.ends_at, clientTz),
-      dashboardUrl: `${baseUrl}/dashboard`,
+      dashboardUrl: isGuest ? null : `${baseUrl}/dashboard`,
     })
     sends.push(
       sendEmail(sender, {

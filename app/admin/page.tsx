@@ -7,7 +7,7 @@ import { cancelBooking } from '@/lib/booking/actions'
 import { approveBooking, rejectBooking, setBookingOutcome } from '@/lib/booking/admin-actions'
 import { BOOKING_COLUMNS, expireStalePendingBookings, getBookingSettings } from '@/lib/booking/data'
 
-const ADMIN_COLUMNS = `${BOOKING_COLUMNS}, created_at, client:profiles!bookings_user_id_fkey(full_name, email, company, phone)`
+const ADMIN_COLUMNS = `${BOOKING_COLUMNS}, created_at, user_id, guest_name, guest_email, guest_company, intake, client:profiles!bookings_user_id_fkey(full_name, email, company, phone)`
 
 function Section({
   id,

@@ -92,11 +92,13 @@ export type NewBookingEmailData = {
   whenBusiness: string
   whenClient: string | null
   adminUrl: string
+  isGuest: boolean
+  intake: { label: string; value: string }[]
 }
 
 export function newBookingAdminEmail(data: NewBookingEmailData) {
   const rows: Row[] = [
-    { label: 'Client', value: data.clientName },
+    { label: 'Client', value: data.isGuest ? `${data.clientName} (guest, no account)` : data.clientName },
     { label: 'Email', value: data.clientEmail, href: `mailto:${data.clientEmail}` },
     ...(data.company ? [{ label: 'Company', value: data.company }] : []),
     { label: 'Session', value: data.sessionName },
@@ -104,6 +106,7 @@ export function newBookingAdminEmail(data: NewBookingEmailData) {
     ...(data.whenClient ? [{ label: 'Their time', value: data.whenClient }] : []),
     { label: 'Reference', value: data.reference },
     ...(data.note ? [{ label: 'Note', value: data.note }] : []),
+    ...data.intake,
   ]
   const intro = `${data.clientName} asked for a ${data.sessionName}. It stays pending until you confirm or decline it.`
 
@@ -127,7 +130,8 @@ export type BookingReceivedEmailData = {
   sessionName: string
   firstName: string
   when: string
-  dashboardUrl: string
+  /** Null for guests, who have no dashboard; they manage the request by replying to the email. */
+  dashboardUrl: string | null
 }
 
 export function bookingReceivedClientEmail(data: BookingReceivedEmailData) {
@@ -137,7 +141,9 @@ export function bookingReceivedClientEmail(data: BookingReceivedEmailData) {
     { label: 'Reference', value: data.reference },
     { label: 'Status', value: 'Awaiting review' },
   ]
-  const intro = `Thanks, ${data.firstName}. We have your request and will review it shortly. This time is held for you while we do, and you can check its status or withdraw it from your dashboard.`
+  const intro = data.dashboardUrl
+    ? `Thanks, ${data.firstName}. We have your request and will review it shortly. This time is held for you while we do, and you can check its status or withdraw it from your dashboard.`
+    : `Thanks, ${data.firstName}. We have your request and will review it shortly. This time is held for you while we do. To change or cancel it, just reply to this email.`
 
   return {
     subject: `We got your request (${data.reference})`,
@@ -147,9 +153,9 @@ export function bookingReceivedClientEmail(data: BookingReceivedEmailData) {
       heading: 'Your strategy call request is in',
       intro,
       rows,
-      cta: { label: 'View your bookings', href: data.dashboardUrl },
+      cta: data.dashboardUrl ? { label: 'View your bookings', href: data.dashboardUrl } : undefined,
       footer: 'Questions? Just reply to this email.',
     }),
-    text: `Request received\n\n${intro}\n\n${rowsText(rows)}\n\nYour bookings: ${data.dashboardUrl}\n`,
+    text: `Request received\n\n${intro}\n\n${rowsText(rows)}\n${data.dashboardUrl ? `\nYour bookings: ${data.dashboardUrl}\n` : ''}`,
   }
 }

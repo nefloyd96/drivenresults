@@ -2,6 +2,7 @@ export type ActionState = {
   status: 'idle' | 'error' | 'success'
   message?: string
   reference?: string
+  email?: string
   fieldErrors?: Record<string, string[] | undefined>
 }
 
